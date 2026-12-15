@@ -109,7 +109,7 @@ if(WIN32)
       COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/src/game/LuaEngine/extensions/ $<TARGET_FILE_DIR:${EXECUTABLE_NAME}>/lua_scripts/extensions
       DEPENDS ${EXECUTABLE_NAME})
     add_custom_command(TARGET ${EXECUTABLE_NAME} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different \"${CMAKE_SOURCE_DIR}/contrib/lua_scripts/masterscript.lua\" \"$<TARGET_FILE_DIR:${EXECUTABLE_NAME}>/lua_scripts/masterscript.lua\")
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/contrib/lua_scripts "$<TARGET_FILE_DIR:${EXECUTABLE_NAME}>/lua_scripts")
   endif()
 endif()
 
@@ -146,7 +146,7 @@ endif()
 
 # Define BUILD_ELUNA if needed
 if (BUILD_ELUNA)
-  install(FILES ${CMAKE_SOURCE_DIR}/contrib/lua_scripts/masterscript.lua DESTINATION ${BIN_DIR}/lua_scripts)
+  install(DIRECTORY ${CMAKE_SOURCE_DIR}/contrib/lua_scripts/ DESTINATION ${BIN_DIR}/lua_scripts)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/src/game/LuaEngine/extensions DESTINATION ${BIN_DIR}/lua_scripts)
 endif()
 
