@@ -17407,6 +17407,39 @@ bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature* npc 
         return false;
     }
 
+    // Instant flight paths: pay for the whole ride and teleport to the final destination right away
+    // (ported from AzerothCore CONFIG_INSTANT_TAXI; applies to every taxi activation in 1.12)
+    if (sWorld.getConfig(CONFIG_BOOL_INSTANT_FLIGHT_PATHS))
+    {
+        TaxiNodesEntry const* destNode = sTaxiNodesStore.LookupEntry(nodes.back());
+        if (!destNode)
+        {
+            GetSession()->SendActivateTaxiReply(ERR_TAXIUNSPECIFIEDSERVERERROR);
+            m_taxiTracker.Clear();
+            return false;
+        }
+
+        int32 const totalCost = int32(m_taxiTracker.GetCostTotal());
+        m_taxiTracker.Clear();
+
+        // Charge the full route price up front, refund if the teleport itself fails
+        ModifyMoney(-totalCost);
+
+        // Answer the client's CMSG_ACTIVATETAXI first so the taxi map closes properly
+        GetSession()->SendActivateTaxiReply(ERR_TAXIOK);
+
+        if (!TeleportTo(destNode->map_id, destNode->x, destNode->y, destNode->z, GetOrientation()))
+        {
+            ModifyMoney(totalCost);
+            GetSession()->SendActivateTaxiReply(ERR_TAXIUNSPECIFIEDSERVERERROR);
+            sLog.outError("[InstantFlight] %s: teleport to node %u failed", GetName(), nodes.back());
+            return false;
+        }
+
+        sLog.outString("[InstantFlight] %s: node %u -> %u map=%u cost=%u", GetName(), sourcenode, nodes.back(), destNode->map_id, uint32(totalCost));
+        return true;
+    }
+
     if (!m_taxiTracker.Prepare())
         return false;
 

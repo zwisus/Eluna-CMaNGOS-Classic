@@ -635,6 +635,13 @@ LogColors = ""
 #        Default: 0 (true)
 #                 1 (false)
 #
+#
+#    InstantFlightPaths
+#        Flight paths will take players to their destination instantly instead
+#        of making them wait while flying.
+#        Default: 0 - (Disabled)
+#                 1 - (Enabled)
+#
 #    AlwaysMaxSkillForLevel
 #        Players will automatically gain max level dependent (weapon/defense) skill when logging in, leveling up etc.
 #        Default: 0 (false)
@@ -848,6 +855,7 @@ AlwaysShowQuestGreeting = 0
 TaxiFlightChatFix = 0
 LongFlightPathsPersistence = 0
 AllFlightPaths = 0
+InstantFlightPaths = 0
 AlwaysMaxSkillForLevel = 0
 ActivateWeather = 1
 CastUnstuck = 1
