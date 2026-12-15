@@ -4201,16 +4201,16 @@ void Player::DeleteFromDB(ObjectGuid playerguid, uint32 accountId, bool updateRe
                     if (has_items)
                     {
                         // data needs to be at first place for Item::LoadFromDB
-                        //                                                  0          1            2                3      4         5        6      7             8                 9           10          11         12
-                        auto resultItems = CharacterDatabase.PQuery("SELECT itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId, item_guid, item_template FROM mail_items JOIN item_instance ON item_guid = guid WHERE mail_id='%u'", mail_id);
+                        //                                                  0          1            2                3      4         5        6      7             8                 9           10          11         12         13
+                        auto resultItems = CharacterDatabase.PQuery("SELECT ii.itemEntry, ii.creatorGuid, ii.giftCreatorGuid, ii.count, ii.duration, ii.charges, ii.flags, ii.enchantments, ii.randomPropertyId, ii.durability, ii.itemTextId, IFNULL(ic.custom_data, 0), mail_items.item_guid, mail_items.item_template FROM mail_items JOIN item_instance ii ON mail_items.item_guid = ii.guid LEFT JOIN item_custom_data ic ON ic.item_guid = ii.guid WHERE mail_id='%u'", mail_id);
                         if (resultItems)
                         {
                             do
                             {
                                 Field* fields2 = resultItems->Fetch();
 
-                                uint32 item_guidlow = fields2[11].GetUInt32();
-                                uint32 item_template = fields2[12].GetUInt32();
+                                uint32 item_guidlow = fields2[12].GetUInt32();
+                                uint32 item_template = fields2[13].GetUInt32();
 
                                 ItemPrototype const* itemProto = ObjectMgr::GetItemPrototype(item_template);
                                 if (!itemProto)
@@ -14984,8 +14984,8 @@ void Player::LoadCorpse()
 
 void Player::_LoadInventory(std::unique_ptr<QueryResult> queryResult, uint32 timediff)
 {
-    //        0          1            2                3      4         5        6      7             8                 9           10          11   12    13    14
-    // SELECT itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId, bag, slot, item, item_template FROM character_inventory JOIN item_instance ON character_inventory.item = item_instance.guid WHERE character_inventory.guid = '%u' ORDER BY bag, slot
+    //        0          1            2                3      4         5        6      7             8                 9           10          11         12   13    14    15
+    // SELECT itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId, customData, bag, slot, item, item_template FROM character_inventory JOIN item_instance ON character_inventory.item = item_instance.guid WHERE character_inventory.guid = '%u' ORDER BY bag, slot
     std::map<uint32, Bag*> bagMap;                          // fast guid lookup for bags
     // NOTE: the "order by `bag`" is important because it makes sure
     // the bagMap is filled before items in the bags are loaded
@@ -15003,10 +15003,10 @@ void Player::_LoadInventory(std::unique_ptr<QueryResult> queryResult, uint32 tim
         do
         {
             Field* fields = queryResult->Fetch();
-            uint32 bag_guid  = fields[11].GetUInt32();
-            uint8  slot      = fields[12].GetUInt8();
-            uint32 item_lowguid = fields[13].GetUInt32();
-            uint32 item_id   = fields[14].GetUInt32();
+            uint32 bag_guid  = fields[12].GetUInt32();
+            uint8  slot      = fields[13].GetUInt8();
+            uint32 item_lowguid = fields[14].GetUInt32();
+            uint32 item_id   = fields[15].GetUInt32();
 
             ItemPrototype const* proto = ObjectMgr::GetItemPrototype(item_id);
 
@@ -15210,17 +15210,17 @@ void Player::_LoadItemLoot(std::unique_ptr<QueryResult> queryResult)
 void Player::_LoadMailedItems(std::unique_ptr<QueryResult> queryResult)
 {
     // data needs to be at first place for Item::LoadFromDB
-    //        0          1            2                3      4         5        6      7             8                 9           10          11       12         13
-    // SELECT itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId, mail_id, item_guid, item_template FROM mail_items JOIN item_instance ON item_guid = guid WHERE receiver = '%u'", m_guid.GetCounter());
+    //        0          1            2                3      4         5        6      7             8                 9           10          11         12       13         14
+    // SELECT itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId, customData, mail_id, item_guid, item_template FROM mail_items JOIN item_instance ON item_guid = guid WHERE receiver = '%u'", m_guid.GetCounter());
     if (!queryResult)
         return;
 
     do
     {
         Field* fields = queryResult->Fetch();
-        uint32 mail_id       = fields[11].GetUInt32();
-        uint32 item_guid_low = fields[12].GetUInt32();
-        uint32 item_template = fields[13].GetUInt32();
+        uint32 mail_id       = fields[12].GetUInt32();
+        uint32 item_guid_low = fields[13].GetUInt32();
+        uint32 item_template = fields[14].GetUInt32();
 
         Mail* mail = GetMail(mail_id);
         if (!mail)

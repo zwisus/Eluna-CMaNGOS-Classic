@@ -293,6 +293,10 @@ class Item : public Object
         // RandomPropertyId (signed but stored as unsigned)
         int32 GetItemRandomPropertyId() const { return GetInt32Value(ITEM_FIELD_RANDOM_PROPERTIES_ID); }
         uint32 GetItemSuffixFactor() const { return GetUInt32Value(ITEM_FIELD_PROPERTY_SEED); }
+        // Custom per-instance data: stored in ITEM_FIELD_PROPERTY_SEED and persisted in item_custom_data.
+        // Because it doubles as the item link suffix factor, every existing link / visible item / mail / auction / trade path carries it.
+        uint32 GetCustomData() const { return GetUInt32Value(ITEM_FIELD_PROPERTY_SEED); }
+        void SetCustomData(uint32 value);
         void SetItemRandomProperties(int32 randomPropId);
         static int32 GenerateItemRandomPropertyId(uint32 item_id);
         void SetEnchantment(EnchantmentSlot slot, uint32 id, uint32 duration, uint32 charges, ObjectGuid caster = ObjectGuid());

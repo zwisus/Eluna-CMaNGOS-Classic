@@ -362,6 +362,10 @@ void Item::SaveToDB()
             SqlStatement stmt = CharacterDatabase.CreateStatement(delInst, DELETE_ITEM);
             stmt.PExecute(guid);
 
+            static SqlStatementID delCustomData;
+            SqlStatement customStmt = CharacterDatabase.CreateStatement(delCustomData, "DELETE FROM item_custom_data WHERE item_guid = ?");
+            customStmt.PExecute(guid);
+
             if (HasFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_WRAPPED))
             {
                 stmt = CharacterDatabase.CreateStatement(delGifts, DELETE_GIFT);
@@ -430,8 +434,8 @@ void Item::SaveToDB()
 
 bool Item::LoadFromDB(uint32 guidLow, Field* fields, ObjectGuid ownerGuid)
 {
-    // 0          1            2                3      4         5        6      7             8                 9           10
-    // itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId
+    // 0          1            2                3      4         5        6      7             8                 9           10          11
+    // itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId, customData
 
     // create item before any checks for store correct guid
     // and allow use "FSetState(ITEM_REMOVED); SaveToDB();" for deleting item from DB
@@ -493,6 +497,7 @@ bool Item::LoadFromDB(uint32 guidLow, Field* fields, ObjectGuid ownerGuid)
     }
 
     SetUInt32Value(ITEM_FIELD_ITEM_TEXT_ID, fields[10].GetUInt32());
+    SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, fields[11].GetUInt32());
 
     // set correct wrapped state
     if (HasFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_WRAPPED))
@@ -704,6 +709,36 @@ void Item::SetItemRandomProperties(int32 randomPropId)
             for (uint32 i = PROP_ENCHANTMENT_SLOT_0; i < PROP_ENCHANTMENT_SLOT_0 + 3; ++i)
                 SetEnchantment(EnchantmentSlot(i), item_rand->enchant_id[i - PROP_ENCHANTMENT_SLOT_0], 0, 0);
         }
+    }
+}
+
+void Item::SetCustomData(uint32 value)
+{
+    if (GetUInt32Value(ITEM_FIELD_PROPERTY_SEED) == value)
+        return;
+
+    // SetUInt32Value marks the field changed and schedules an item update for the owner;
+    // SetState(ITEM_CHANGED) puts the item into the owner's save queue.
+    SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, value);
+    SetState(ITEM_CHANGED);
+
+    // Equipped items are also mirrored into PLAYER_VISIBLE_ITEM_* so observers (inspect/addons) receive the new suffix factor.
+    if (Player* owner = GetOwner())
+        if (IsEquipped())
+            owner->SetVisibleItemSlot(GetSlot(), this);
+
+    // Persist immediately into the separate item_custom_data table (item_instance schema untouched).
+    static SqlStatementID insCustomData;
+    static SqlStatementID delCustomData;
+    if (value)
+    {
+        SqlStatement stmt = CharacterDatabase.CreateStatement(insCustomData, "REPLACE INTO item_custom_data (item_guid, custom_data) VALUES (?, ?)");
+        stmt.PExecute(GetGUIDLow(), value);
+    }
+    else
+    {
+        SqlStatement stmt = CharacterDatabase.CreateStatement(delCustomData, "DELETE FROM item_custom_data WHERE item_guid = ?");
+        stmt.PExecute(GetGUIDLow());
     }
 }
 
