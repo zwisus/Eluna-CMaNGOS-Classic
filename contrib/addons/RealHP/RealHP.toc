@@ -1,0 +1,8 @@
+## Interface: 11200
+## Title: RealHP
+## Title-zhCN: 真实血量
+## Notes: Shows real current/max health of your target. Requires server setting Visibility.FogOfWar.Health = 2
+## Notes-zhCN: 显示目标的真实当前/最大血量。需要服务端 Visibility.FogOfWar.Health = 2
+## Author: server side
+## SavedVariables: RealHPConfig
+RealHP.lua

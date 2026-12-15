@@ -1,0 +1,7 @@
+## Interface: 11200
+## Title: ItemAffix
+## Title-zhCN: 物品词条
+## Notes: Show server-side item affix lines and unique id on item tooltips.
+## Notes-zhCN: 在物品提示中显示服务端下发的词条绿字与唯一ID。
+## Author: custom
+ItemAffix.lua
