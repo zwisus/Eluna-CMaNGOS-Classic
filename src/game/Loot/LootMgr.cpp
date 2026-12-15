@@ -2231,6 +2231,48 @@ bool Loot::AutoStore(Player* player, bool broadcast /*= false*/, uint32 bag /*= 
     return result;
 }
 
+// AOE 拾取：把这一份掉落整体交给玩家，不开窗。
+// 返回 false 表示有物品因为背包满了没塞进去，尸体应保持可拾取状态。
+bool Loot::AutoLootAll(Player* player)
+{
+    if (!player)
+        return false;
+
+    bool storedAll = AutoStore(player);
+
+    if (m_gold)
+    {
+        uint32 gold = m_gold;
+        m_gold = 0;
+        m_isChanged = true;
+
+        if (m_lootMethod != NOT_GROUP_TYPE_LOOT && !m_ownerSet.empty())
+        {
+            // 组队分配：和 SendGold 保持一致，按人头平分
+            uint32 share = gold / uint32(m_ownerSet.size());
+            for (GuidSet::const_iterator itr = m_ownerSet.begin(); itr != m_ownerSet.end(); ++itr)
+            {
+                Player* plr = sObjectMgr.GetPlayer(*itr);
+                if (!plr || !plr->GetSession())
+                    continue;
+
+                plr->ModifyMoney(share);
+
+                WorldPacket data(SMSG_LOOT_MONEY_NOTIFY, 4);
+                data << uint32(share);
+                plr->GetSession()->SendPacket(data);
+            }
+        }
+        else
+        {
+            // 单人：和原版一致，不发 SMSG_LOOT_MONEY_NOTIFY
+            player->ModifyMoney(gold);
+        }
+    }
+
+    return storedAll;
+}
+
 bool Loot::Update()
 {
     m_isChanged = false;

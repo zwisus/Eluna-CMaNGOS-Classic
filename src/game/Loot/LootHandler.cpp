@@ -27,6 +27,7 @@
 #include "Entities/Object.h"
 #include "Groups/Group.h"
 #include "Entities/GameObject.h"
+#include "Loot/AoeLoot.h"
 
 void WorldSession::HandleAutostoreLootItemOpcode(WorldPacket& recv_data)
 {
@@ -157,6 +158,12 @@ void WorldSession::HandleLootOpcode(WorldPacket& recv_data)
     {
         // remove stealth aura
         _player->DoLoot();
+
+        // AOE 拾取：把周围其它尸体的掉落直接收进背包。
+        // 玩家点开的这一具照常开窗 —— 客户端发了 CMSG_LOOT 就必须收到
+        // SMSG_LOOT_RESPONSE，否则会永远卡在拾取动作里
+        if (lguid.IsUnit())
+            AoeLoot::LootNearby(_player, loot);
 
         loot->ShowContentTo(_player);
     }

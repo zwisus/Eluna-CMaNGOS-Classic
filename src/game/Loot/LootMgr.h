@@ -406,6 +406,10 @@ class Loot
 
         bool IsLootedFor(Player const* player) const;
 
+        // ---- AOE 拾取支持 ----
+        bool AutoLootAll(Player* player);                           // 把这份掉落整体交给玩家，不开窗
+        bool HasPendingRoll() const { return !m_roll.empty(); }     // 还有 roll 没结束
+
     private:
         Loot(): m_lootTarget(nullptr), m_itemTarget(nullptr), m_gold(0), m_maxSlot(0), m_lootType(),
             m_clientLootType(), m_lootMethod(), m_threshold(), m_maxEnchantSkill(0), m_haveItemOverThreshold(false),
