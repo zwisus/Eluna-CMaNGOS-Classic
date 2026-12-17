@@ -248,6 +248,14 @@ void WorldSession::SendPacket(WorldPacket const& packet, bool forcedSend /*= fal
 
 #endif                                                  // !MANGOS_DEBUG
 
+#ifdef BUILD_ELUNA
+    // Notify Eluna about outgoing packets (PACKET_EVENT_ON_PACKET_SEND / SERVER_EVENT_ON_PACKET_SEND).
+    // Returning false from a Lua handler drops the packet for this recipient.
+    if (Eluna* e = sWorld.GetEluna())
+        if (!e->OnPacketSend(const_cast<WorldSession*>(this), packet))
+            return;
+#endif
+
     m_socket->SendPacket(packet);
 }
 
