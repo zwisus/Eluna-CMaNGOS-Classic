@@ -20,6 +20,10 @@
 --     和 aura/buff_extend.lua 同一套写法
 --   * 手动上的圣印也照拉，不只是自动上的那个
 --
+-- 功能四 · 自动补学自定义技能 50000（十字军打击）
+--   * 圣骑士登录时若没有该技能，自动学习；脚本重载后对在线玩家也会补
+--   * 已有技能则完全不动，不覆盖玩家自行学会的等级/状态
+--
 -- 施放方式（全部被动施放，triggered = true）：
 --   Eluna 的 CastSpell(target, spell, true) 走 TRIGGERED_OLD_TRIGGERED，
 --   它在 Spell.cpp:470-475 打开 m_ignoreGCD / m_ignoreCosts / m_ignoreCooldowns /
@@ -40,6 +44,7 @@ local CFG = {
     sealRefresh    = 60 * 1000,        -- 剩余不足 1 分钟就拉
     refreshBefore  = 5000,       -- 兜底：若时长拉不动，剩余不足 5 秒就重施一次圣印
     judgementSpell = 20271,      -- 审判（玩家按键施放的那一个）
+    grantSpell     = 50000,      -- 登录时自动补学的自定义技能（十字军打击）
     debug          = false,      -- 调试日志开关
 }
 
@@ -135,6 +140,38 @@ local function isOurPaladin(player)
     end
     if player:GetClass() ~= CLASS_PALADIN then
         return false
+    end
+    return true
+end
+
+---
+-- 功能四：补学自定义技能 50000（十字军打击）
+-- 返回 true 表示「不需要再重试」（非圣骑士 / 已学会 / 已学习成功）
+-- 返回 false 表示玩家暂时不在世界或学习失败，需要稍后重试
+-- @return boolean
+--
+function M.EnsureGrantSpell(player)
+    if not isOurPaladin(player) then
+        return true
+    end
+    if not player:IsInWorld() then
+        return false
+    end
+    if player:HasSpell(CFG.grantSpell) then
+        return true
+    end
+
+    local ok, err = pcall(function()
+        player:LearnSpell(CFG.grantSpell)
+    end)
+    if not ok then
+        print("[Paladin] 学习技能 " .. CFG.grantSpell .. " 失败: " .. tostring(err))
+        return false
+    end
+
+    if CFG.debug then
+        print(string.format("[Paladin] %s 补学技能 %d",
+            player:GetName() or "?", CFG.grantSpell))
     end
     return true
 end
@@ -293,6 +330,7 @@ function M.Update(player, step)
     if not isOurPaladin(player) then
         return
     end
+    M.EnsureGrantSpell(player)  -- 登录/重载后补学 50000（已有则直接返回）
     M.ExtendSeal(player)   -- 先拉时长，拉到 30 分钟就不会再走下面的重施分支
     M.AutoSeal(player)
 end
@@ -321,6 +359,22 @@ if EV_CAST then
     end)
 else
     print("[Paladin] 警告：取不到 events.player.on_spell_cast，十字军审判不会生效")
+end
+
+-- 登录时补学技能 50000（on_login 时玩家可能还没进世界，带短重试）
+local EV_LOGIN = events and events.player and events.player.on_login
+if EV_LOGIN then
+    RegisterPlayerEvent(EV_LOGIN, function(event, player)
+        if not player then
+            return
+        end
+        if M.EnsureGrantSpell(player) then
+            return
+        end
+        player:RegisterEvent(function(_, _, _, p)
+            M.EnsureGrantSpell(p)
+        end, 500, 5)
+    end)
 end
 
 -- 登出清理

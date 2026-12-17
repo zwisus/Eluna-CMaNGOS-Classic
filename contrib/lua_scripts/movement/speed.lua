@@ -2,8 +2,14 @@
 -- 非战斗加速（单机赶路用）
 --
 -- 思路：不进 spell_template、不碰 DBC，直接改服务端速度值。
--- 实测 CMaNGOS 的 SetSpeed 直接写 Unit::m_speedRate，光环重算不会冲掉它，
--- 所以只需要在战斗状态切换时改一次，外加定期校正即可。
+-- 注意：SetSpeed 写的是 Unit::m_speed_rate；死亡/释放灵魂/复活时，核心的
+-- 幽灵光环 8326、暗夜精灵灵魂状态 20584 的施加与移除会调用 UpdateSpeed()，
+-- 按光环重新计算并把 m_speed_rate 覆盖回 1.0（或幽灵速度）。所以：
+--   1. 玩家存活期间由 PlayerTick 每跳校正；
+--   2. 复活事件 on_resurrect 里立即强制重发一次速度包（覆盖直接复活时
+--      服务端 rate 仍是旧值、但客户端已被死亡重置的情况）；
+--   3. 对玩家必须用 forced=true 发送 SMSG_FORCE_RUN/SWIM_SPEED_CHANGE，
+--      与核心光环改速走同一条带 order counter / ACK 的路径，避免客户端不生效。
 --
 -- 依赖 player_tick.lua 提供的 PlayerTick 模块（50ms 一跳）
 --
@@ -24,7 +30,23 @@ local RUN, SWIM = 1, 3
 
 local lastState = {}   -- guid -> "combat" / "peace"
 
-local function apply(player, inCombat)
+-- 设置单个速度类型；返回是否实际下发了设置
+local function setSpeed(player, mtype, target, forceResend)
+    if player:GetSpeed(mtype) ~= target then
+        player:SetSpeed(mtype, target, true)  -- forced=true：发 FORCE_*_SPEED_CHANGE，客户端必定生效
+        return true
+    end
+    -- 服务端 rate 已经是目标值，但客户端可能因死亡/复活被重置；
+    -- SetSpeedRate 仅在数值变化时发包，这里先设临时值再设回目标值强制重发。
+    if forceResend and target ~= 1.0 then
+        player:SetSpeed(mtype, 1.0, true)
+        player:SetSpeed(mtype, target, true)
+        return true
+    end
+    return false
+end
+
+local function apply(player, inCombat, forceResend)
     local run, swim
     if inCombat then
         run, swim = CFG.inRun, CFG.inSwim
@@ -32,13 +54,9 @@ local function apply(player, inCombat)
         run, swim = CFG.outRun, CFG.outSwim
     end
 
-    -- 只在值不对时才设，避免每 50ms 发一次速度包
-    if player:GetSpeed(RUN) ~= run then
-        player:SetSpeed(RUN, run)
-    end
-    if player:GetSpeed(SWIM) ~= swim then
-        player:SetSpeed(SWIM, swim)
-    end
+    -- 只在值不对（或复活强制重发）时才设，避免每 50ms 发一次速度包
+    setSpeed(player, RUN, run, forceResend)
+    setSpeed(player, SWIM, swim, forceResend)
 end
 
 local function onTick(player, step)
@@ -61,7 +79,33 @@ local function onTick(player, step)
     end
 
     -- 每跳都校正一次（GetSpeed 是纯读，只有不一致才发包）
-    apply(player, inCombat)
+    apply(player, inCombat, false)
+end
+
+-- 复活时立即重新应用速度：
+--   * 释放灵魂后复活：核心移除 8326/20584 光环时会把 m_speed_rate 重置为 1.0，
+--     这里不等下一跳直接设回 2.5/3.0；
+--   * 未释放灵魂被直接复活：服务端 rate 可能仍是 2.5/3.0，但客户端速度已被死亡
+--     重置，此时 forceResend 会强制重发 FORCE 速度包。
+local function onResurrect(player)
+    if not CFG.enabled or not player or not player:IsAlive() then return end
+    local guid = player:GetGUIDLow()
+    lastState[guid] = nil
+    local inCombat = player:IsInCombat()
+    apply(player, inCombat, true)
+    if CFG.verbose then
+        print(string.format("[Speed] %s 复活，重新应用速度：跑速 %.1f 泳速 %.1f",
+            player:GetName(),
+            inCombat and CFG.inRun or CFG.outRun,
+            inCombat and CFG.inSwim or CFG.outSwim))
+    end
+end
+
+local EV_RESURRECT = events and events.player and events.player.on_resurrect
+if EV_RESURRECT then
+    RegisterPlayerEvent(EV_RESURRECT, function(event, player)
+        onResurrect(player)
+    end)
 end
 
 -- 注册到统一的 tick 调度器。
